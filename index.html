@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="only light">   <!-- nie Nachtmodus: Browser sollen die Seite nicht umfärben -->
+<meta name="theme-color" content="#3d6b4f">
+<title>Wortkette</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    color-scheme: only light;
+    --grund: #f4efe6; --stein: #fbf6ea; --rand: #c9b68f; --tinte: #2b2622; --gruen: #3d6b4f; --gruen-hell: #e3ece4;
+    --grau: #7a7168; --rot: #a3402f;
+  }
+  @media (prefers-color-scheme: dark) { :root { --grund: #f4efe6; --stein: #fbf6ea; --tinte: #2b2622; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--grund); color: var(--tinte);
+    font: 16px/1.4 "Segoe UI", Roboto, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #app { height: 100dvh; display: flex; flex-direction: column; max-width: 40rem; margin: 0 auto; }
+
+  header { display: flex; align-items: center; gap: .6rem; padding: .6rem .8rem; padding-top: max(.6rem, env(safe-area-inset-top));
+    background: var(--gruen); color: #fff; }
+  header h1 { font-size: 1.15rem; margin: 0; font-weight: 600; letter-spacing: .02em; line-height: 1.15; }
+  #kopfKat { display: block; font-size: .78rem; font-weight: 400; opacity: .85; }
+  #stand { margin-left: auto; font-size: .82rem; opacity: .9; text-align: right; white-space: nowrap; }
+  #btnMenue { background: none; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: .5rem;
+    padding: .15rem .55rem; font-size: .9rem; }
+
+  main { flex: 1; overflow-y: auto; padding: .8rem .6rem 1rem; display: flex; flex-direction: column; gap: .45rem; }
+  .zeile { display: flex; align-items: center; gap: .45rem; position: relative; }
+  .wer { flex: 0 0 2.4rem; font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; color: var(--grau);
+    text-align: right; }
+  .zeile.pc .wer { color: var(--gruen); font-weight: 600; }
+  .kacheln { flex: 1; min-width: 0; container-type: inline-size; display: flex; gap: 3px .7rem; flex-wrap: wrap; }
+  .teilwort { display: flex; gap: 3px; flex-wrap: wrap; max-width: 100%; }
+  /* Kacheln schrumpfen mit der Wortlänge, aber nicht unter 1,45rem; sehr lange Wörter brechen dann um */
+  .k { flex: 0 0 auto; --g: max(1.45rem, min(2.5rem, calc((100cqw - (var(--n) - 1) * 3px) / var(--n))));
+    width: var(--g); height: calc(var(--g) * 1.12); display: grid; place-items: center;
+    background: var(--stein); border: 1px solid var(--rand); border-radius: .3rem; box-shadow: 0 1px 0 var(--rand);
+    font-weight: 700; font-size: calc(var(--g) * .55); }
+  .zeile.pc .k { background: var(--gruen-hell); }
+  .k.bind { background: var(--gruen) !important; color: #fff; border-color: var(--gruen); box-shadow: 0 1px 0 #24402f; }
+  /* Y-Wahl (Englisch): halb grün = wählbarer vorletzter Buchstabe; Doppelstein L/Y als erster Stein der Eingabe */
+  .k.halb { background: #b9d3bf !important; border-color: var(--gruen); color: #24402f; }
+  .k.doppel { position: relative; font-size: calc(var(--g) * .36);
+    background-image: linear-gradient(to top right, transparent 47%, rgba(255,255,255,.55) 48% 52%, transparent 53%); }
+  .k.doppel span { position: absolute; }
+  .k.doppel span:first-child { left: 14%; top: 6%; }
+  .k.doppel span:last-child { right: 14%; bottom: 6%; }
+  .k.strich { width: calc(var(--g) * .45); background: none !important; border: none; box-shadow: none; }
+  .k.leer { background: transparent; border-style: dashed; box-shadow: none; }
+  .k.punkt { background: transparent; border: none; box-shadow: none; color: var(--gruen); animation: puls 1s infinite; }
+  .k.punkt:nth-child(2) { animation-delay: .2s; } .k.punkt:nth-child(3) { animation-delay: .4s; }
+  @keyframes puls { 0%, 100% { opacity: .2; } 50% { opacity: 1; } }
+  .neu .k { animation: rein .25s ease-out backwards; }
+  @keyframes rein { from { transform: scale(.4); opacity: 0; } }
+
+  /* Eingabezeile: echtes Textfeld unsichtbar über den Kacheln (öffnet am Handy die Tastatur) */
+  #eingabeZeile .kacheln { cursor: text; }
+  #eingabe { position: absolute; inset: 0; width: 100%; opacity: 0; font-size: 16px; border: 0; caret-color: transparent; }
+  #eingabeZeile.aktiv .k.cursor { border-color: var(--gruen); border-style: solid; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { border-color: var(--rand); } }
+  #eingabeZeile.wartet { opacity: .35; }
+  #eingabeZeile.wackeln .kacheln { animation: wackeln .35s; }
+  @keyframes wackeln { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+  footer { padding: .55rem .7rem; padding-bottom: max(.6rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--rand);
+    background: var(--stein); }
+  #meldung { min-height: 1.4em; font-size: .92rem; margin-bottom: .45rem; }
+  #meldung .fehler { color: var(--rot); }
+  #meldung .tipp { font-family: ui-monospace, Consolas, monospace; letter-spacing: .15em; font-weight: 700; }
+  #meldung .knopfzeile { display: flex; gap: .4rem; margin-top: .4rem; flex-wrap: wrap; }
+  .knoepfe { display: flex; gap: .45rem; }
+  .knoepfe button, .knopfzeile button { flex: 1; padding: .6rem .5rem; border-radius: .55rem; border: 1px solid var(--rand);
+    background: #fff; }
+  button.haupt { background: var(--gruen); border-color: var(--gruen); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .4; cursor: default; }
+
+  /* Startschirm */
+  #start, #sprachWahl { position: fixed; inset: 0; background: rgba(43,38,34,.45); display: grid; place-items: center; padding: 1rem;
+    z-index: 5; }
+  .sprachKnoepfe { display: grid; gap: .55rem; margin-top: .9rem; }
+  .karte .link { display: block; margin: .8rem auto 0; background: none; border: 0; color: var(--grau);
+    text-decoration: underline; font-size: .85rem; }
+  .karte { background: var(--grund); border-radius: .9rem; padding: 1.2rem 1.1rem; width: min(26rem, 100%);
+    max-height: 100%; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+  .karte h2 { margin: 0 0 .3rem; color: var(--gruen); }
+  .regel { margin: 0 0 1rem; font-size: .93rem; }
+  .gruppe { margin-bottom: .85rem; }
+  .gruppe > span { display: block; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--grau);
+    margin-bottom: .25rem; }
+  .wahl { display: flex; border: 1px solid var(--rand); border-radius: .55rem; overflow: hidden; background: #fff; }
+  .wahl button { flex: 1; border: 0; background: none; padding: .55rem .3rem; border-left: 1px solid var(--rand); }
+  .wahl button:first-child { border-left: 0; }
+  .wahl button[aria-pressed="true"] { background: var(--gruen); color: #fff; font-weight: 600; }
+  .wahl small { display: block; font-size: .7rem; }
+  /* Kategorien: bei vielen (Deutsch: 6) zwei Zeilen à drei */
+  #wahlKategorie { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.2rem, 1fr)); gap: 1px;
+    background: var(--rand); }
+  #wahlKategorie button { border-left: 0; }
+  #wahlKategorie button:not([aria-pressed="true"]) { background: #fff; }
+  .karte .gross { width: 100%; padding: .75rem; font-size: 1.05rem; border-radius: .6rem; margin-top: .3rem; }
+  .karte .zurueck { width: 100%; padding: .55rem; border-radius: .6rem; margin-top: .45rem; background: #fff;
+    border: 1px solid var(--rand); }
+  .klein { font-size: .8rem; color: var(--grau); margin: .7rem 0 0; }
+  details { margin-top: .5rem; font-size: .85rem; }
+  summary { cursor: pointer; color: var(--grau); }
+  #eigene { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .4rem; }
+  #eigene button { border: 1px solid var(--rand); background: #fff; border-radius: 1rem; padding: .1rem .55rem; font-size: .82rem; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span data-t="titel">Wortkette</span> <span id="kopfKat"></span></h1>
+    <div id="stand"></div>
+    <button id="btnMenue" data-t="menue">Menü</button>
+  </header>
+  <main id="kette">
+    <div class="zeile" id="eingabeZeile" hidden>
+      <span class="wer" data-t="du">Du</span>
+      <div class="kacheln" id="eingabeKacheln"></div>
+      <input id="eingabe" type="text" inputmode="text" enterkeyhint="go" autocomplete="off" autocorrect="off"
+             autocapitalize="characters" spellcheck="false" aria-label="Dein Wort">
+    </div>
+  </main>
+  <footer>
+    <div id="meldung" aria-live="polite"></div>
+    <div class="knoepfe" id="spielKnoepfe">
+      <button id="btnTipp" data-t="tipp">Tipp</button>
+      <button id="btnOk" class="haupt">OK</button>
+      <button id="btnAufgeben" data-t="aufgeben">Aufgeben</button>
+    </div>
+  </footer>
+</div>
+
+<section id="start" hidden>
+  <div class="karte">
+    <h2 data-t="titel">Wortkette</h2>
+    <p class="regel" data-t="regel"></p>
+    <div class="gruppe"><span data-t="spielMit">Spiel mit</span><div class="wahl" id="wahlKategorie"></div></div>
+    <div class="gruppe"><span data-t="werBeginnt">Wer beginnt?</span>
+      <div class="wahl" data-einst="beginn">
+        <button data-wert="computer" data-t="computer">Computer</button><button data-wert="ich" data-t="ich">Ich</button>
+      </div>
+    </div>
+    <div class="gruppe"><span data-t="pcSpielt">Computer spielt</span>
+      <div class="wahl" data-einst="staerke">
+        <button data-wert="leicht"><span data-t="leicht">leicht</span><small id="leichtText"></small></button>
+        <button data-wert="normal"><span data-t="normal">normal</span><small data-t="gemischt">gemischt</small></button>
+        <button data-wert="schwer"><span data-t="schwer">schwer</span><small data-t="gemein">gemein</small></button>
+      </div>
+    </div>
+    <button id="btnStart" class="haupt gross" data-t="los">Los geht’s</button>
+    <button id="btnZurueck" class="zurueck" data-t="zurueck" hidden>Zurück zum Spiel</button>
+    <p class="klein" id="startInfo"></p>
+    <details id="eigeneBox" hidden>
+      <summary data-t="eigene">Eigene Wörter (antippen zum Löschen)</summary>
+      <div id="eigene"></div>
+    </details>
+    <button id="btnSprache" class="link" data-t="spracheWechseln">Sprache wechseln · Language</button>
+  </div>
+</section>
+
+<!-- Vorgeschaltete Sprachwahl: erscheint beim Öffnen der App, danach nur über die Einstellungen -->
+<section id="sprachWahl" hidden>
+  <div class="karte">
+    <h2>Wortkette · Word Chain</h2>
+    <p class="regel">Sprache wählen · Choose your language</p>
+    <div class="sprachKnoepfe">
+      <button class="gross" data-sprache="de">Deutsch</button>
+      <button class="gross" data-sprache="en">English</button>
+    </div>
+  </div>
+</section>
+
+<script src="daten/tiere.js?v=21ceb8feeea0"></script>
+<script src="daten/pflanzen.js?v=21ceb8feeea0"></script>
+<script src="daten/laender.js?v=21ceb8feeea0"></script>
+<script src="daten/staedte.js?v=21ceb8feeea0"></script>
+<script src="daten/fluesse.js?v=21ceb8feeea0"></script>
+<script src="daten/geografie.js?v=21ceb8feeea0"></script>
+<script src="daten/animals.js?v=21ceb8feeea0"></script>
+<script src="daten/plants.js?v=21ceb8feeea0"></script>
+<script src="spiel.js?v=21ceb8feeea0"></script>
+</body>
+</html>
